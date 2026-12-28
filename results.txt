@@ -1,0 +1,81 @@
+=== 1. Data and split ===
+load_wine: 178 rows, 13 features, classes ['class_0', 'class_1', 'class_2']
+stratified split (75/25, seed 42) -> development 133, held-out test 45
+class counts dev [44, 53, 36], test [15, 18, 12]
+
+=== 2. Depth comparison (only depth changes; 5-fold CV on development data) ===
+depth        train acc   dev acc   gap (train - dev)
+1            0.6692      0.6393    +0.0299
+3            0.9981      0.9103    +0.0879
+5            1.0000      0.9026    +0.0974
+unrestricted 1.0000      0.9026    +0.0974
+
+=== 3. Grid: max_depth x min_samples_leaf (5-fold CV, development only) ===
+depth \ leaf         1        3        5       10
+1               0.6393   0.6393   0.6393   0.6393
+2               0.8875   0.8875   0.8875   0.8949
+3               0.9103   0.9100   0.9100   0.9026
+4               0.9026   0.9100   0.9100   0.9026
+5               0.9026   0.9100   0.9100   0.9026
+None            0.9026   0.9100   0.9100   0.9026
+
+selected (best dev accuracy, ties broken toward the simpler tree): max_depth=3, min_samples_leaf=1, dev CV accuracy=0.9103
+
+=== 4. Held-out test (used once, after the choice above) ===
+selected tree: depth 3, leaves 7
+Confusion matrix (rows = actual, columns = predicted):
+             pred_0   pred_1   pred_2
+actual_0         14        1        0
+actual_1          0       18        0
+actual_2          0        1       11
+
+Per-class scores:
+              precision    recall  f1-score   support
+
+     class_0     1.0000    0.9333    0.9655        15
+     class_1     0.9000    1.0000    0.9474        18
+     class_2     1.0000    0.9167    0.9565        12
+
+    accuracy                         0.9556        45
+   macro avg     0.9667    0.9500    0.9565        45
+weighted avg     0.9600    0.9556    0.9559        45
+
+macro F1 = 0.9565   accuracy = 0.9556
+
+Mistakes:
+test row 28: actual class_0, predicted class_1
+    flavanoids = 2.64   (class means: 0: 2.98, 1: 2.08, 2: 0.78)
+    proline = 1020.00   (class means: 0: 1115.71, 1: 519.51, 2: 629.90)
+    color_intensity = 3.70   (class means: 0: 5.53, 1: 3.09, 2: 7.40)
+    od280/od315_of_diluted_wines = 2.69   (class means: 0: 3.16, 1: 2.79, 2: 1.68)
+test row 38: actual class_2, predicted class_1
+    flavanoids = 0.58   (class means: 0: 2.98, 1: 2.08, 2: 0.78)
+    proline = 650.00   (class means: 0: 1115.71, 1: 519.51, 2: 629.90)
+    color_intensity = 5.45   (class means: 0: 5.53, 1: 3.09, 2: 7.40)
+    od280/od315_of_diluted_wines = 1.51   (class means: 0: 3.16, 1: 2.79, 2: 1.68)
+
+For comparison only (not used for selection): unrestricted tree depth 4, train acc 1.0000, test acc 0.9556
+selected tree: train acc 0.9925, test acc 0.9556
+
+Selected tree rules saved to outputs/selected_tree.txt
+
+=== 5. Regression metrics on a small numeric example ===
+actual = [3.0, 5.0, 2.5, 7.0], predicted = [2.5, 5.0, 4.0, 8.0]
+MAE = 0.7500  MSE = 0.8750  RMSE = 0.9354  R2 = 0.7241
+
+=== 6. Tests ===
+T1: PASS  confusion matrix total equals held-out size | expected: 45 | actual: 45
+T2: PASS  class_1 precision/recall by hand (TP/(TP+FP), TP/(TP+FN)) | expected: P=0.9000, R=1.0000 (from TP=18, FP=2, FN=0) | actual: sklearn P=0.9000, R=1.0000
+T3: PASS  MAE by hand | expected: (0.5+0+1.5+1)/4 = 0.75 | actual: 0.750000
+T4: PASS  MSE and R2 by hand | expected: MSE = 3.5/4 = 0.875, R2 = 1 - 3.5/12.6875 = 0.7241 | actual: MSE 0.8750, R2 0.7241
+T5: PASS  split sizes and stratification | expected: 133 dev + 45 test, class proportions kept | actual: 133 + 45, test counts [15, 18, 12]
+T6: PASS  unrestricted tree overfits (controlled depth change) | expected: train acc ~1.0 and gap (train - dev) larger than for depth 3 | actual: gap unrestricted 0.0974 vs depth 3 0.0879
+T7: PASS  depth 1 underfits | expected: dev accuracy of depth 1 < depth 3 | actual: 0.6393 vs 0.9103
+T8: PASS  selected tree respects chosen depth limit | expected: actual depth <= 3 | actual: 3
+T9: PASS  predictions are valid class labels, shape (45,) | expected: shape (45,), values in {0,1,2} | actual: (45,), [0, 1, 2]
+T10: PASS  macro F1 recomputed by hand | expected: mean of the three per-class F1 values | actual: 0.9565
+T11: PASS  boundary: single row | expected: shape (1,) | actual: (1,)
+T12: PASS  boundary: empty input | expected: raises ValueError | actual: ValueError raised
+T13: PASS  boundary: duplicate rows | expected: same prediction twice | actual: [0, 0]
+T14: PASS  boundary: all-zero and all-negative rows (outside real range) | expected: still returns a valid label (tree just follows its thresholds) | actual: zeros -> 1, negatives -> 1
+T15: PASS  re-run reproducibility | expected: same seed gives identical predictions | actual: identical = True
